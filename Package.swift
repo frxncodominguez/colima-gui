@@ -19,7 +19,10 @@ let package = Package(
         .executableTarget(
             name: "ColimaGUI",
             dependencies: [],
-            path: "Sources/ColimaGUI"
+            path: "Sources/ColimaGUI",
+            resources: [
+                .copy("../../Resources")
+            ]
         )
     ]
 )

@@ -20,6 +20,9 @@ app: build
 	@mkdir -p build/ColimaGUI.app/Contents/Resources
 	@cp .build/release/ColimaGUI build/ColimaGUI.app/Contents/MacOS/
 	@cp Info.plist build/ColimaGUI.app/Contents/
+	@if [ -f Resources/AppIcon.icns ]; then \
+		cp Resources/AppIcon.icns build/ColimaGUI.app/Contents/Resources/; \
+	fi
 	@chmod +x build/ColimaGUI.app/Contents/MacOS/ColimaGUI
 	@echo "App bundle created at: build/ColimaGUI.app"
 	@echo "You can run it with: open build/ColimaGUI.app"

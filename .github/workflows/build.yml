@@ -63,4 +63,4 @@ jobs:
         file build/ColimaGUI.app/Contents/MacOS/ColimaGUI
 
     - name: Upload app bundle
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v5

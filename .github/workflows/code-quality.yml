@@ -1,0 +1,53 @@
+name: Code Quality
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint:
+    name: Code Quality Checks
+    runs-on: macos-13
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Setup Swift
+      uses: swift-actions/setup-swift@v1
+      with:
+        swift-version: '5.9'
+    
+    - name: Check for TODO/FIXME comments
+      run: |
+        echo "Checking for TODO/FIXME comments..."
+        if grep -r "TODO\|FIXME" Sources/ --exclude-dir=.build || true; then
+          echo "⚠️  Found TODO/FIXME comments. Consider addressing them."
+        fi
+      continue-on-error: true
+    
+    - name: Check file sizes
+      run: |
+        echo "Checking for large files..."
+        find Sources/ -type f -size +500k -exec ls -lh {} \; || echo "No large files found"
+    
+    - name: Validate Info.plist
+      run: |
+        plutil -lint Info.plist
+        echo "✅ Info.plist is valid"
+    
+    - name: Check for hardcoded secrets
+      run: |
+        echo "Scanning for potential hardcoded secrets..."
+        if grep -r "password\|secret\|token\|api_key" Sources/ --exclude-dir=.build -i || true; then
+          echo "⚠️  Found potential hardcoded secrets. Please review."
+        fi
+      continue-on-error: true
+    
+    - name: Check Swift version consistency
+      run: |
+        PACKAGE_VERSION=$(grep "swift-tools-version" Package.swift | grep -o "[0-9]\.[0-9]")
+        echo "Package.swift requires Swift $PACKAGE_VERSION"
+        echo "Current Swift version: $(swift --version | head -n1)"

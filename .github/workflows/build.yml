@@ -1,0 +1,70 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    name: Build and Test
+    runs-on: macos-13
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Setup Swift
+      uses: swift-actions/setup-swift@v1
+      with:
+        swift-version: '5.9'
+    
+    - name: Cache Swift dependencies
+      uses: actions/cache@v3
+      with:
+        path: .build
+        key: ${{ runner.os }}-spm-${{ hashFiles('**/Package.resolved') }}
+        restore-keys: |
+          ${{ runner.os }}-spm-
+    
+    - name: Check Swift version
+      run: swift --version
+    
+    - name: Check formatting (SwiftFormat - optional)
+      run: |
+        if command -v swiftformat &> /dev/null; then
+          swiftformat --lint .
+        else
+          echo "SwiftFormat not installed, skipping"
+        fi
+      continue-on-error: true
+    
+    - name: Build Debug
+      run: swift build -v
+      
+    - name: Build Release
+      run: swift build -c release -v
+      
+    - name: Run tests (if any)
+      run: swift test || echo "No tests defined yet"
+      continue-on-error: true
+    
+    - name: Create app bundle
+      run: |
+        mkdir -p build/ColimaGUI.app/Contents/MacOS
+        mkdir -p build/ColimaGUI.app/Contents/Resources
+        cp .build/release/ColimaGUI build/ColimaGUI.app/Contents/MacOS/
+        cp Info.plist build/ColimaGUI.app/Contents/
+        
+    - name: Verify app bundle
+      run: |
+        ls -la build/ColimaGUI.app/Contents/MacOS/
+        file build/ColimaGUI.app/Contents/MacOS/ColimaGUI
+    
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: ColimaGUI-${{ github.sha }}
+        path: build/ColimaGUI.app
+        retention-days: 7

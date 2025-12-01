@@ -176,7 +176,7 @@ jobs:
         cat colima-gui.rb
     
     - name: Upload Homebrew formula as artifact
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: homebrew-formula
         path: colima-gui.rb

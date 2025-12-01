@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     name: Build and Test
-    runs-on: macos-13
+    runs-on: macos-latest
     
     steps:
     - name: Checkout code
@@ -62,9 +62,5 @@ jobs:
         ls -la build/ColimaGUI.app/Contents/MacOS/
         file build/ColimaGUI.app/Contents/MacOS/ColimaGUI
     
-    - name: Upload build artifacts
-      uses: actions/upload-artifact@v3
-      with:
-        name: ColimaGUI-${{ github.sha }}
-        path: build/ColimaGUI.app
-        retention-days: 7
+    - name: Upload app bundle
+      uses: actions/upload-artifact@v4

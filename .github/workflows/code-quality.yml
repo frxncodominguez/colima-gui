@@ -9,7 +9,7 @@ on:
 jobs:
   lint:
     name: Code Quality Checks
-    runs-on: macos-13
+    runs-on: macos-latest
     
     steps:
     - name: Checkout code

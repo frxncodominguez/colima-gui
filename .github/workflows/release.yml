@@ -1,0 +1,182 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create Release
+    runs-on: macos-13
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Setup Swift
+      uses: swift-actions/setup-swift@v1
+      with:
+        swift-version: '5.9'
+    
+    - name: Get version from tag
+      id: get_version
+      run: |
+        VERSION=${GITHUB_REF#refs/tags/v}
+        echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+        echo "Building version $VERSION"
+    
+    - name: Update version in Info.plist
+      run: |
+        /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.get_version.outputs.VERSION }}" Info.plist
+        /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ steps.get_version.outputs.VERSION }}" Info.plist
+    
+    - name: Build Release
+      run: swift build -c release -v
+    
+    - name: Create app bundle
+      run: |
+        mkdir -p build/ColimaGUI.app/Contents/MacOS
+        mkdir -p build/ColimaGUI.app/Contents/Resources
+        cp .build/release/ColimaGUI build/ColimaGUI.app/Contents/MacOS/
+        cp Info.plist build/ColimaGUI.app/Contents/
+        chmod +x build/ColimaGUI.app/Contents/MacOS/ColimaGUI
+    
+    - name: Sign app (ad-hoc for now)
+      run: |
+        codesign --force --deep --sign - build/ColimaGUI.app
+      continue-on-error: true
+    
+    - name: Create DMG
+      run: |
+        brew install create-dmg
+        create-dmg \
+          --volname "Colima GUI" \
+          --volicon build/ColimaGUI.app/Contents/Resources/AppIcon.icns \
+          --window-pos 200 120 \
+          --window-size 600 400 \
+          --icon-size 100 \
+          --icon "ColimaGUI.app" 175 120 \
+          --hide-extension "ColimaGUI.app" \
+          --app-drop-link 425 120 \
+          --no-internet-enable \
+          "ColimaGUI-${{ steps.get_version.outputs.VERSION }}.dmg" \
+          "build/ColimaGUI.app" || \
+        hdiutil create -volname "Colima GUI" -srcfolder build/ColimaGUI.app -ov -format UDZO "ColimaGUI-${{ steps.get_version.outputs.VERSION }}.dmg"
+    
+    - name: Create ZIP archive
+      run: |
+        cd build
+        zip -r ../ColimaGUI-${{ steps.get_version.outputs.VERSION }}.zip ColimaGUI.app
+        cd ..
+    
+    - name: Generate SHA256 checksums
+      run: |
+        shasum -a 256 ColimaGUI-${{ steps.get_version.outputs.VERSION }}.dmg > ColimaGUI-${{ steps.get_version.outputs.VERSION }}.dmg.sha256
+        shasum -a 256 ColimaGUI-${{ steps.get_version.outputs.VERSION }}.zip > ColimaGUI-${{ steps.get_version.outputs.VERSION }}.zip.sha256
+    
+    - name: Generate release notes
+      id: release_notes
+      run: |
+        cat > release_notes.md << 'EOF'
+        ## Colima GUI v${{ steps.get_version.outputs.VERSION }}
+        
+        ### Installation
+        
+        **Option 1: DMG (Recommended)**
+        1. Download `ColimaGUI-${{ steps.get_version.outputs.VERSION }}.dmg`
+        2. Open the DMG file
+        3. Drag Colima GUI to Applications folder
+        4. Launch from Applications
+        
+        **Option 2: ZIP**
+        1. Download `ColimaGUI-${{ steps.get_version.outputs.VERSION }}.zip`
+        2. Extract the ZIP file
+        3. Move `ColimaGUI.app` to Applications folder
+        4. Launch from Applications
+        
+        **Option 3: Homebrew** (coming soon)
+        ```bash
+        brew install --cask colima-gui
+        ```
+        
+        ### First Run
+        
+        On macOS Ventura and later, you may need to allow the app in System Settings:
+        1. Right-click on ColimaGUI.app and select "Open"
+        2. Click "Open" in the security dialog
+        3. Or go to System Settings → Privacy & Security → Allow apps from
+        
+        ### Requirements
+        
+        - macOS 13.0 (Ventura) or later
+        - Colima installed (`brew install colima`)
+        
+        ### Checksums
+        
+        Verify your download:
+        ```bash
+        shasum -a 256 -c ColimaGUI-${{ steps.get_version.outputs.VERSION }}.dmg.sha256
+        ```
+        
+        ### What's Changed
+        
+        See [CHANGELOG.md](https://github.com/frxncodominguez/colima-gui/blob/main/CHANGELOG.md) for details.
+        EOF
+        cat release_notes.md
+    
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v1
+      with:
+        files: |
+          ColimaGUI-${{ steps.get_version.outputs.VERSION }}.dmg
+          ColimaGUI-${{ steps.get_version.outputs.VERSION }}.dmg.sha256
+          ColimaGUI-${{ steps.get_version.outputs.VERSION }}.zip
+          ColimaGUI-${{ steps.get_version.outputs.VERSION }}.zip.sha256
+        body_path: release_notes.md
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    
+    - name: Generate Homebrew cask formula
+      run: |
+        VERSION=${{ steps.get_version.outputs.VERSION }}
+        SHA256=$(cat ColimaGUI-${VERSION}.zip.sha256 | awk '{print $1}')
+        
+        cat > colima-gui.rb << EOF
+        cask "colima-gui" do
+          version "${VERSION}"
+          sha256 "${SHA256}"
+        
+          url "https://github.com/frxncodominguez/colima-gui/releases/download/v${VERSION}/ColimaGUI-${VERSION}.zip"
+          name "Colima GUI"
+          desc "Native macOS menu bar application for managing Colima"
+          homepage "https://github.com/frxncodominguez/colima-gui"
+        
+          livecheck do
+            url :url
+            strategy :github_latest
+          end
+        
+          depends_on macos: ">= :ventura"
+        
+          app "ColimaGUI.app"
+        
+          zap trash: [
+            "~/Library/Preferences/com.frxncodominguez.colima-gui.plist",
+            "~/Library/Saved Application State/com.frxncodominguez.colima-gui.savedState",
+          ]
+        end
+        EOF
+        
+        cat colima-gui.rb
+    
+    - name: Upload Homebrew formula as artifact
+      uses: actions/upload-artifact@v3
+      with:
+        name: homebrew-formula
+        path: colima-gui.rb
